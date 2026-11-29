@@ -771,16 +771,22 @@ credentials are available.
 
 ## Encrypted Offsite Database Backup
 
-The repository includes a fail-closed rclone upload and round-trip verification
-command, but its service and post-backup trigger are intentionally not installed.
-Follow [`OFFSITE_BACKUP_RUNBOOK.md`](OFFSITE_BACKUP_RUNBOOK.md) before activation. In
-particular, do not use a raw storage remote, the retiring shared Google Drive OAuth
-client or a crypt key stored only on this host. The reviewed `google-drive` profile
-requires a custom OAuth client, exact `drive.file` scope, interactive token and a
-dedicated encrypted path; its lack of Object Lock remains an explicit availability
-gap, so it is prepared but not activated. The runbook requires a dedicated crypt
-remote, offline recovery material and a tested independent alert, plus provider
-immutability or a documented risk acceptance with another protected recovery copy.
+Google Drive replication was activated on this VPS on 2026-11-29. The existing
+daily timer creates a local backup at 01:17 local time, with up to 15 minutes of
+random delay. Its `OnSuccess` drop-in then starts `pcep-db-offsite.service`.
+The explicit `google-drive-existing-account` profile uses the operator-authorized
+existing custom OAuth client and `drive` scope, with exactly two configured
+remotes and the physical `pcep-offsite/encrypted` prefix. It does not claim
+folder-scoped authorization. The separately scoped `google-drive` profile keeps
+its original `drive.file` requirement.
+
+The worker receives `/etc/credstore.encrypted/pcep-rclone-config` through
+`LoadCredentialEncrypted`; OAuth refreshes update only its private runtime copy.
+The encryption password and salt reuse the existing backup recovery material.
+Only a successful upload and download/checksum verification updates
+`/var/lib/pcep-db-offsite/last-success`. A real copy downloaded from Drive was
+restored in an isolated PostgreSQL container: 308 questions, 1,232 choices and
+29 migrations. See [`OFFSITE_BACKUP_RUNBOOK.md`](OFFSITE_BACKUP_RUNBOOK.md).
 
 The preflight validates both the requested destination and the backend path wrapped
 by the crypt remote. It rejects absolute, empty, repeated or traversal segments and
@@ -802,16 +808,18 @@ disabled bucket-creation checks and a `bucket-name/encrypted` backend path. This
 not attest the token scope, bucket jurisdiction, public-access state or Bucket Lock;
 those remain provider-side activation evidence.
 
-The alternative Google Drive validator also permits exactly two remotes. It rejects
+The dedicated-account Google Drive validator also permits exactly two remotes. It rejects
 rclone's empty/shared client, broad Drive scope, service accounts, Shared Drive or
 root-folder options and requires the exact physical path
 `pcep-offsite/encrypted`. It cannot prove Google account MFA/recovery, OAuth consent
 status, contractual controls or immutability; preserve that evidence separately.
 
-`make offsite-backup-preflight` performs no upload. `make offsite-backup` is allowed
-only for a manually reviewed first run after every activation gate passes. Neither
-command deletes or applies retention to remote data. Both require an explicit
-PCEP-only rclone config path; they never fall back to the operator's shared config.
+`make offsite-backup-preflight` performs no upload. Both Make targets require an
+explicit PCEP-only rclone config; neither deletes or applies remote retention.
+The installed VPS service selects `google-drive-existing-account` explicitly.
+For a fresh backup and offsite retry, run `sudo systemctl start pcep-db-backup.service`.
+For a new dedicated-provider installation, follow the separate activation gates
+in the runbook; the existing-account deployment does not attest those controls.
 
 Run `make check-systemd` after changing any file under `ops/systemd`. It verifies all
 repository-owned services and timers with the host's `systemd-analyze`, loads

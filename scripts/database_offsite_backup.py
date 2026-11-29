@@ -22,9 +22,11 @@ CLOUDFLARE_R2_EU_ENDPOINT_PATTERN = re.compile(
 )
 DEFAULT_BACKEND_PROFILE = 'cloudflare-r2-eu'
 GOOGLE_DRIVE_BACKEND_PROFILE = 'google-drive'
+GOOGLE_DRIVE_EXISTING_ACCOUNT_PROFILE = 'google-drive-existing-account'
 SUPPORTED_BACKEND_PROFILES = (
     DEFAULT_BACKEND_PROFILE,
     GOOGLE_DRIVE_BACKEND_PROFILE,
+    GOOGLE_DRIVE_EXISTING_ACCOUNT_PROFILE,
 )
 BACKUP_STAMP_PATTERN = re.compile(
     r'^pcep_db_daily_(\d{8}T\d{6}Z)\.sql\.gz$'
@@ -213,7 +215,8 @@ def validate_cloudflare_r2_eu_backend(
 
 
 def validate_google_drive_backend(
-    config_text, crypt_remote_name, backend_name, backend_path
+    config_text, crypt_remote_name, backend_name, backend_path,
+    *, existing_account=False,
 ):
     parser = configparser.RawConfigParser(interpolation=None)
     try:
@@ -241,11 +244,12 @@ def validate_google_drive_backend(
         )
     if not section.get('client_id') or not section.get('client_secret'):
         raise OffsiteBackupError(
-            'The Google Drive backend requires a dedicated OAuth client ID and secret.'
+            'The Google Drive backend requires an explicit OAuth client ID and secret.'
         )
-    if section.get('scope') != 'drive.file':
+    expected_scope = 'drive' if existing_account else 'drive.file'
+    if section.get('scope') != expected_scope:
         raise OffsiteBackupError(
-            'The Google Drive OAuth scope must be exactly drive.file.'
+            f'The Google Drive OAuth scope must be exactly {expected_scope}.'
         )
     if not section.get('token'):
         raise OffsiteBackupError(
@@ -280,12 +284,18 @@ def validate_crypt_remote(
             backend_name,
             backend_path,
         )
-    elif backend_profile == GOOGLE_DRIVE_BACKEND_PROFILE:
+    elif backend_profile in {
+        GOOGLE_DRIVE_BACKEND_PROFILE,
+        GOOGLE_DRIVE_EXISTING_ACCOUNT_PROFILE,
+    }:
         validate_google_drive_backend(
             redacted.stdout,
             remote_name,
             backend_name,
             backend_path,
+            existing_account=(
+                backend_profile == GOOGLE_DRIVE_EXISTING_ACCOUNT_PROFILE
+            ),
         )
     else:
         raise OffsiteBackupError('Unsupported offsite backend profile.')

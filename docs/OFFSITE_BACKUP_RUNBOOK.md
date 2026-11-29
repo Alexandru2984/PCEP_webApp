@@ -1,10 +1,43 @@
 # Offsite database backup security and incident runbook
 
-Status: **BLOCKED FOR ACTIVATION**. The implementation is ready for review, but no
-offsite upload or automatic trigger is authorized until every activation gate below
-is complete.
+Status: **ACTIVE on this VPS since 2026-11-29**, using the owner's existing Google
+Drive account through the explicit `google-drive-existing-account` profile.
 
-## CISO review — 2026-10-05, R2 profile reviewed 2026-10-07, Drive profile reviewed 2026-10-13
+## Current VPS configuration
+
+- Every successful daily `pcep-db-backup.service` run triggers
+  `pcep-db-offsite.service` through the installed `20-offsite.conf` drop-in.
+- The logical destination is `pcep-drive-crypt:pcep/database/daily`, backed by
+  `pcep-drive:pcep-offsite/encrypted`. Contents, filenames and directory names
+  below the crypt root are encrypted before upload.
+- The profile reuses the operator's existing explicit OAuth client and token with
+  `drive` scope. It does not represent this authorization as folder-scoped or as
+  a newly issued `drive.file` token. The existing `google-drive` profile remains
+  unchanged and rejects broad scope.
+- The PCEP config contains only its Drive and crypt remotes. It is stored as
+  `/etc/credstore.encrypted/pcep-rclone-config`; systemd decrypts it into a private
+  runtime directory for each run. Token refresh does not modify the master config.
+- The crypt password and second salt reuse the existing VPS backup encryption
+  material. Keep that existing recovery material available when rebuilding the
+  PCEP remote; there is no new independently generated key to recover.
+- Each run uploads only the newest verified dump and checksum with immutable copy
+  operations, downloads both and verifies their SHA-256 before publishing the
+  private success marker. It does not delete remote history. Local retention is
+  still 30 daily snapshots.
+- Activation verification on 2026-11-29 restored the actual Drive download into a
+  disposable, network-isolated PostgreSQL container: **308 questions, 1,232 choices
+  and 29 migrations**. The production database was not restored or migrated.
+
+Retry the full chain with `sudo systemctl start pcep-db-backup.service`. Inspect
+`journalctl -u pcep-db-offsite.service` and
+`/var/lib/pcep-db-offsite/last-success` for the completed round-trip. The existing
+operations-health publisher continues to fail on missing or stale success.
+
+The dedicated-provider reviews and gates below are retained as historical
+requirements for those separate profiles. They do not describe the activated,
+owner-authorized existing-account deployment or attest additional provider controls.
+
+## Historical CISO review — 2026-10-05, R2 profile reviewed 2026-10-07, Drive profile reviewed 2026-10-13
 
 ### Threat model
 

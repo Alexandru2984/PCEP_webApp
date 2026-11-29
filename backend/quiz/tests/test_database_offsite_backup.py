@@ -243,14 +243,19 @@ def test_google_drive_profile_accepts_dedicated_drive_file_config():
     )
 
 
-def test_google_drive_profile_dispatch_instantiates_the_encrypted_backend():
+@pytest.mark.parametrize(
+    'profile,scope',
+    [('google-drive', 'drive.file'), ('google-drive-existing-account', 'drive')],
+)
+def test_google_drive_profile_dispatch_instantiates_the_encrypted_backend(profile, scope):
     calls = []
 
     def runner(_rclone, _config, arguments, **_kwargs):
         calls.append(arguments)
         if arguments == ['config', 'redacted']:
             return SimpleNamespace(
-                stdout=google_drive_config(), stderr='', returncode=0
+                stdout=google_drive_config().replace('scope = drive.file', f'scope = {scope}'),
+                stderr='', returncode=0,
             )
         return SimpleNamespace(
             stdout=json.dumps({'String': 'Encrypted drive root'}),
@@ -263,7 +268,7 @@ def test_google_drive_profile_dispatch_instantiates_the_encrypted_backend():
         'rclone',
         Path('/config'),
         runner,
-        backend_profile='google-drive',
+        backend_profile=profile,
     )
 
     assert calls == [
@@ -320,6 +325,37 @@ def test_google_drive_profile_rejects_an_extra_remote():
     with pytest.raises(offsite.OffsiteBackupError, match='only the crypt and backend'):
         offsite.validate_google_drive_backend(
             changed, 'pcep-drive-crypt', backend_name, backend_path
+        )
+
+
+@pytest.mark.parametrize(
+    'original,replacement,message',
+    [
+        ('scope = drive', 'scope = drive.readonly', 'exactly drive'),
+        ('client_secret = XXX', 'client_secret =', 'OAuth client'),
+        ('token = XXX', 'token =', 'interactive OAuth token'),
+        ('pcep-offsite/encrypted', 'other/encrypted', 'pcep-offsite/encrypted'),
+        ('scope = drive', 'scope = drive\nservice_account_file = /secret.json', 'approved profile'),
+    ],
+)
+def test_existing_account_profile_preserves_backend_boundaries(original, replacement, message):
+    config = google_drive_config().replace('scope = drive.file', 'scope = drive')
+    config = config.replace(original, replacement)
+    backend_name, backend_path = offsite.parse_redacted_remote(config, 'pcep-drive-crypt')
+    with pytest.raises(offsite.OffsiteBackupError, match=message):
+        offsite.validate_google_drive_backend(
+            config, 'pcep-drive-crypt', backend_name, backend_path,
+            existing_account=True,
+        )
+
+
+def test_existing_account_profile_rejects_unrelated_remotes():
+    config = google_drive_config().replace('scope = drive.file', 'scope = drive')
+    config += '\n[unrelated]\ntype = drive\n'
+    with pytest.raises(offsite.OffsiteBackupError, match='only the crypt and backend'):
+        offsite.validate_google_drive_backend(
+            config, 'pcep-drive-crypt', 'pcep-drive', 'pcep-offsite/encrypted',
+            existing_account=True,
         )
 
 
