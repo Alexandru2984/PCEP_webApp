@@ -110,7 +110,7 @@ def test_uses_exact_live_image_when_its_metadata_is_available():
 def test_uses_reviewed_compatible_fallback_when_live_metadata_is_missing():
     live_id = f"sha256:{'d' * 64}"
     fallback_id = f"sha256:{'e' * 64}"
-    fallback = 'pcep_webapp-postgres:16.15-alpine3.24'
+    fallback = 'pcep_webapp-postgres:16.16-alpine3.25'
 
     def runner(command, **_kwargs):
         if command[:4] == ['docker', 'inspect', '--type', 'container']:

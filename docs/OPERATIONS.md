@@ -757,7 +757,7 @@ path independent of this public signal.
 
 Docker can lose the metadata for an image while a container created from its
 layers continues to run. If the exact live ID is no longer runnable, the scheduled
-service falls back only to the reviewed `pcep_webapp-postgres:16.15-alpine3.24`
+service falls back only to the reviewed `pcep_webapp-postgres:16.16-alpine3.25`
 image. The fallback is resolved to an immutable ID and accepted only when it runs
 as `postgres`, has the reviewed restore-profile label and entrypoint, embeds no
 runtime secret and matches the live server's PostgreSQL major version. Build and
@@ -939,7 +939,7 @@ PostgreSQL starts directly as its non-root user with a read-only root filesystem
 all capabilities dropped, `no-new-privileges`, 512 MB/128-process/two-core limits
 and bounded noexec tmpfs mounts for `/tmp` and its Unix socket. Only the external
 PGDATA volume is persistent and writable, and no database port is published to the
-host. Its local image extends a digest-pinned PostgreSQL 16.15 Alpine base only to
+host. Its local image extends a digest-pinned PostgreSQL 16.16 Alpine base only to
 remove the unused root-only `gosu` switcher and its independently compiled runtime.
 Fresh clusters bootstrap `pcep_admin` only for container-local administration,
 `pcep_owner` as a non-login database/schema/object owner, `pcep_migrator` as a
@@ -1191,7 +1191,7 @@ make production-smoke
 
 Tag the previous database image before replacement. To roll back the image while
 preserving the named PGDATA volume, retag it as
-`pcep_webapp-postgres:16.15-alpine3.24`, recreate only `db` with `--no-build`, and
+`pcep_webapp-postgres:16.16-alpine3.25`, recreate only `db` with `--no-build`, and
 repeat the readiness and public smoke checks. Restoring a logical dump remains a
 separate planned data operation and is not part of an image rollback.
 
