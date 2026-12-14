@@ -1,6 +1,6 @@
 services:
   db:
-    image: pcep_webapp-postgres:16.15-alpine3.24
+    image: pcep_webapp-postgres:16.16-alpine3.25
     build:
       context: ./docker/postgres
     container_name: pcep_db

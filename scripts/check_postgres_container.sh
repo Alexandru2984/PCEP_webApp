@@ -89,7 +89,7 @@ def require(condition, message):
 
 expected_base = (
     "postgres:16-alpine@"
-    "sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea"
+    "sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6"
 )
 with open(sys.argv[2], encoding="utf-8") as dockerfile:
     from_lines = [line.strip() for line in dockerfile if line.startswith("FROM ")]
@@ -99,7 +99,7 @@ require(
     "the PostgreSQL Dockerfile must use the reviewed digest directly",
 )
 require(
-    service.get("image") == "pcep_webapp-postgres:16.15-alpine3.24",
+    service.get("image") == "pcep_webapp-postgres:16.16-alpine3.25",
     "the service must use the reviewed local image",
 )
 require(
