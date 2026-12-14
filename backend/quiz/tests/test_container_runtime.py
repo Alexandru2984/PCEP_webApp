@@ -20,6 +20,16 @@ BACKEND_IMAGE_ID = f'sha256:{"c" * 64}'
 DATABASE_IMAGE_ID = f'sha256:{"d" * 64}'
 
 
+def test_database_environment_names_cover_env_template():
+    template = Path(__file__).resolve().parents[3] / '.env.db.example'
+    names = {
+        line.split('=', 1)[0]
+        for line in template.read_text().splitlines()
+        if '=' in line and not line.startswith('#')
+    }
+    assert names <= runtime.DATABASE_ENVIRONMENT_NAMES
+
+
 def environment(names, overrides):
     return [f'{name}={overrides.get(name, "value")}' for name in sorted(names)]
 
