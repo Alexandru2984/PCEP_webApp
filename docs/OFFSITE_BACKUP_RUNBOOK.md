@@ -32,6 +32,8 @@ Retry the full chain with `sudo systemctl start pcep-db-backup.service`. Inspect
 `journalctl -u pcep-db-offsite.service` and
 `/var/lib/pcep-db-offsite/last-success` for the completed round-trip. The existing
 operations-health publisher continues to fail on missing or stale success.
+systemd retries a failed offsite run twice, five minutes apart, before the unit is
+marked failed, which covers short Google Drive rate limits.
 
 The dedicated-provider reviews and gates below are retained as historical
 requirements for those separate profiles. They do not describe the activated,

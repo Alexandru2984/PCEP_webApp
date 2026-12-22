@@ -5,9 +5,14 @@ After=network-online.target pcep-db-backup.service
 ConditionPathIsDirectory=/home/micu/PCEP_webApp
 ConditionPathIsDirectory=/home/micu/backups/pcep/daily
 ConditionPathExists=/etc/pcep/offsite-backup.env
+# Drive rate limits are short-lived: try three times before the unit counts as failed.
+StartLimitIntervalSec=1h
+StartLimitBurst=3
 
 [Service]
 Type=oneshot
+Restart=on-failure
+RestartSec=5min
 User=micu
 Group=micu
 UMask=0077
