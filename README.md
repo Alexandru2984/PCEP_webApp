@@ -312,12 +312,15 @@ reviewed `make release-retention` operation.
 A separate least-privilege timer enforces 180-day retention for only the verified
 `pcep.micutu.com` Umami website. It validates both the UUID and domain before a
 transaction can commit and records counts, never analytics payloads, in its journal.
-Encrypted offsite replication has a fail-closed implementation and security runbook,
-including strict candidate profiles for a dedicated EU Cloudflare R2 backend or a
-custom-client, `drive.file` Google Drive backend. It remains deliberately inactive
-until a dedicated crypt remote, independent alert, provider controls and offline
-recovery key satisfy the documented activation gates; Drive's lack of immutability
-is not treated as equivalent to Object Lock.
+Encrypted Google Drive replication is active on this VPS. Each successful daily
+database backup triggers `pcep-db-offsite.service`, which uploads the verified pair
+through `rclone crypt`, downloads both objects and checks their SHA-256 before
+recording success. The explicit `google-drive-existing-account` profile reuses the
+operator's existing Google authorization and encryption material in a separate
+`pcep-offsite/encrypted` folder. Its config is an encrypted systemd credential;
+the operator's master config is not modified. On 2026-11-29, a downloaded offsite
+copy was restored in an isolated container: 308 questions, 1,232 choices and 29
+migrations. Remote history is preserved; local retention remains 30 backups.
 
 Operational deploy and rollback notes live in [docs/OPERATIONS.md](docs/OPERATIONS.md).
 The general [security incident response runbook](docs/SECURITY_INCIDENT_RESPONSE.md)
