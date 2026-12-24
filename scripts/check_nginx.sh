@@ -517,18 +517,18 @@ grep -Fqi "Content-Security-Policy: default-src 'none'; frame-ancestors 'none'" 
 grep -Eqi '^X-Request-ID: [0-9a-f]{32}$' "$stage/413.headers.clean"
 grep -Fqx '{"detail":"Request body is too large."}' "$stage/413.body"
 
-status=''
-for _ in $(seq 1 120); do
-    status=$(curl --http1.1 --insecure --silent --show-error \
-        --resolve "pcep.micutu.com:$port:127.0.0.1" \
-        --dump-header "$stage/429.headers" --output "$stage/429.body" \
-        --write-out '%{http_code}' \
-        "$base_url/api/stats/?audit-rate-limit-query=must-not-be-logged" \
-        2>/dev/null || true)
-    [[ "$status" == 429 ]] && break
-done
+# One process and connection sends the whole burst. Starting curl per request is
+# slower than the limit refills on a busy host, so 429 would never be reached.
+status=$(curl --http1.1 --insecure --silent --fail-with-body --fail-early \
+    --resolve "pcep.micutu.com:$port:127.0.0.1" \
+    --dump-header "$stage/429.headers" --output "$stage/429.body" \
+    --write-out '%{http_code}\n' \
+    "$base_url/api/stats/?audit-rate-limit-query=must-not-be-logged-[1-200]" \
+    | tail -n 1 || true)
 [[ "$status" == 429 ]]
-tr -d '\r' < "$stage/429.headers" > "$stage/429.headers.clean"
+# Keep only the last response; the file also holds the accepted ones before it.
+tr -d '\r' < "$stage/429.headers" | awk -v RS= '{ last = $0 } END { print last }' \
+    > "$stage/429.headers.clean"
 grep -Fqi 'Content-Type: application/json' "$stage/429.headers.clean"
 grep -Fqi 'Cache-Control: no-store' "$stage/429.headers.clean"
 grep -Fqi "Content-Security-Policy: default-src 'none'; frame-ancestors 'none'" "$stage/429.headers.clean"

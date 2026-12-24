@@ -25,7 +25,7 @@ ASSET_RETENTION_DAYS ?= 7
 RELEASE ?= $(shell git describe --always --dirty --abbrev=12 --match '__pcep_no_matching_tag__' 2>/dev/null || printf development)
 BACKEND_DEPLOY_FLAGS ?=
 TRIVY_IMAGE ?= ghcr.io/aquasecurity/trivy:0.76.0@sha256:2416d1f74045b57274df1a340eee6b510cacd73c66a6ccb8da092b117eb7d222
-TRIVY_CACHE ?= /tmp/pcep-trivy-cache
+TRIVY_CACHE ?= $(HOME)/.cache/pcep-trivy
 BACKEND_IMAGE ?= pcep_webapp-backend:latest
 DATABASE_IMAGE ?= pcep_webapp-postgres:16.16-alpine3.25
 PRODUCTION_URL ?= https://pcep.micutu.com
