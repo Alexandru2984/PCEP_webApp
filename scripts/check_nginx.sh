@@ -322,8 +322,28 @@ status=$(curl --http1.1 --insecure --silent --show-error \
     --output /dev/null --write-out '%{http_code}' \
     "$base_url/audit/original-path?audit-query-canary=must-not-be-logged")
 [[ "$status" == 200 ]]
+# The log keeps the kind of referring page, never the page itself.
+while read -r expected referrer; do
+    curl --http1.1 --insecure --silent --show-error \
+        --resolve "pcep.micutu.com:$port:127.0.0.1" \
+        --referer "$referrer" --output /dev/null \
+        "$base_url/audit/source-$expected"
+done <<'REFERRERS'
+search https://www.google.com/search?q=audit-query-canary
+study https://pcep.micutu.com/practice/lists/
+study https://pcep.micutu.com/?objective=3.1
+site https://pcep.micutu.com/privacy/
+other https://www.google.com.audit-referrer-canary.example/
+REFERRERS
 docker exec "$container" cat /var/log/nginx/pcep_access.log > "$stage/pcep-access.log"
-grep -Fq '"path":"/audit/original-path"' "$stage/pcep-access.log"
+grep -Fq '"path":"/audit/original-path","source":"none"' "$stage/pcep-access.log"
+for expected in search study site other; do
+    grep -Fq "\"path\":\"/audit/source-$expected\",\"source\":\"$expected\"" \
+        "$stage/pcep-access.log"
+done
+[[ "$(grep -Fc '"source":"study"' "$stage/pcep-access.log")" == 2 ]]
+assert_absent 'Nginx access-log referrer' \
+    -Fq 'audit-referrer-canary' "$stage/pcep-access.log"
 assert_absent 'Nginx access-log query string' \
     -Fq 'audit-query-canary' "$stage/pcep-access.log"
 

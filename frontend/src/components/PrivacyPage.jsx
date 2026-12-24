@@ -66,6 +66,13 @@ export default function PrivacyPage() {
             contain limited network metadata.
           </p>
           <p>
+            For each request, the access log also records whether it came from a search
+            engine, a study page, another page of this site or elsewhere, but not the
+            address of that page. Daily totals calculated from this log, such as visits
+            and quizzes started, are kept longer. They contain no information about
+            individual visitors.
+          </p>
+          <p>
             This processing is based on the controller&apos;s legitimate interests in
             operating a secure, reliable public educational service (GDPR Article
             6(1)(f)). Raw PCEP Nginx logs are normally removed within 15 days unless a

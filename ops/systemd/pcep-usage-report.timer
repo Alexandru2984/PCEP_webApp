@@ -1,0 +1,11 @@
+[Unit]
+Description=Store PCEP daily usage totals
+
+[Timer]
+OnCalendar=*-*-* 01:45:00
+Persistent=true
+RandomizedDelaySec=5m
+AccuracySec=1m
+
+[Install]
+WantedBy=timers.target

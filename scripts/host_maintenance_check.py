@@ -35,6 +35,7 @@ PCEP_SERVICES = (
     'pcep-db-restore-check.service',
     'pcep-operations-health.service',
     'pcep-seo-pages.service',
+    'pcep-usage-report.service',
 )
 HOST_SERVICES = ('nginx.service', 'docker.service', 'cloudflared.service')
 SNAPSHOT_KEYS = {

@@ -78,8 +78,8 @@ def test_accepts_exact_required_policy_and_enabled_timers(tmp_path):
     project, installed_root, seo_installed = installation(tmp_path)
 
     assert verify(project, installed_root, seo_installed) == {
-        'units': 12,
-        'timers': 6,
+        'units': 14,
+        'timers': 7,
         'offsite': False,
     }
 
@@ -91,7 +91,7 @@ def test_accepts_complete_optional_offsite_policy(tmp_path):
 
     result = verify(project, installed_root, seo_installed)
 
-    assert result['units'] == 14
+    assert result['units'] == 16
     assert result['offsite'] is True
 
 
