@@ -12,9 +12,11 @@ there is simply nothing in the HTML for Google to rank.  Meanwhile the database
 holds 301 questions that no crawler can see. Correct answers stay behind submission.
 
 This script reads those questions and writes plain, self-contained HTML — one
-page per syllabus module plus a hub — so the content exists server-side.  The
-SPA is untouched; these pages live beside it under /practice/ and link back to
-it, because the interactive parts (instant feedback, the in-browser Python
+page per syllabus module, one per syllabus objective and a hub — so the content
+exists server-side.  Objective pages show study notes and worked questions from
+quiz/study_notes.py, which are written to be public and are not bank questions.
+The SPA is untouched; these pages live beside it under /practice/ and link to it,
+because the interactive parts (instant feedback, the in-browser Python
 runner, progress tracking) are still the reason to use the app.
 
 It runs on the host rather than inside the container so the backend image does
@@ -32,6 +34,7 @@ import html
 import json
 import os
 import pathlib
+import re
 import shutil
 import stat
 import subprocess
@@ -44,6 +47,7 @@ CONTAINER = "pcep_backend"
 DOCKER = "/usr/bin/docker"
 MIN_QUESTIONS = 50
 MAX_QUESTIONS = 2_000
+TOPIC_SLUG = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 FORBIDDEN_ANSWER_FIELDS = {
     "answer",
     "correct",
@@ -70,6 +74,7 @@ EXTRACT = r"""
 import json
 from quiz.models import Question
 from quiz.serializers import QuestionSerializer
+from quiz.study_notes import public_topics
 out = []
 for q in Question.objects.prefetch_related("choices").order_by("id"):
     public = dict(QuestionSerializer(q).data)
@@ -77,7 +82,7 @@ for q in Question.objects.prefetch_related("choices").order_by("id"):
     public["code"] = public.pop("code_snippet")
     out.append(public)
 print("---JSON-START---")
-print(json.dumps(out))
+print(json.dumps({"questions": out, "topics": public_topics()}))
 """
 
 CSS = """\
@@ -92,11 +97,10 @@ font:16px/1.65 ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica
 .wrap{max-width:820px;margin:0 auto;padding:44px 20px 72px}
 a{color:var(--accent)}
 nav.crumbs{font-size:.88rem;color:var(--muted);margin-bottom:18px}
-nav.crumbs a{text-decoration:none}
 h1{font-size:2rem;line-height:1.2;letter-spacing:-.02em;margin:0 0 12px}
 .lede{font-size:1.08rem;color:var(--muted);margin:0 0 26px}
 h2{font-size:1.2rem;margin:34px 0 12px}
-.cta{display:inline-block;background:var(--accent);color:#fff;text-decoration:none;
+.cta{display:inline-block;background:#2563eb;color:#fff;text-decoration:none;
 padding:11px 20px;border-radius:9px;font-weight:550;margin:6px 8px 6px 0}
 .cta.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .mods{list-style:none;padding:0;margin:0}
@@ -115,6 +119,17 @@ padding:12px 14px;overflow-x:auto;margin:0 0 14px;
 font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 ol.ch{margin:0;padding-left:22px}
 ol.ch li{margin:0 0 12px}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.92em}
+pre code{font-size:inherit}
+.points{padding-left:22px}
+.points li{margin:0 0 8px}
+.topics{padding-left:20px;margin:10px 0 0}
+.mods .topics a{font-size:.95rem;font-weight:500}
+.mods .topics li{background:none;border:0;padding:0;margin:0 0 4px}
+summary{cursor:pointer;color:var(--accent);font-weight:600;padding:6px 0}
+details pre{margin-top:8px}
+details p{margin:0}
+.pager{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:28px}
 footer{margin-top:44px;padding-top:20px;border-top:1px solid var(--line);
 font-size:.9rem;color:var(--muted)}
 @media(max-width:520px){.wrap{padding:30px 16px 56px}h1{font-size:1.55rem}}
@@ -127,6 +142,40 @@ class SeoPublishError(RuntimeError):
     """Refuse unsafe extraction or publication without changing the live tree."""
 
 
+def rich(text: str) -> str:
+    """Escape text, then turn `backticks` into inline code."""
+    return re.sub(r"`([^`]+)`", r"<code>\1</code>", E(text))
+
+
+def code_block(text: str) -> str:
+    # Focusable, so a long line can be scrolled with the keyboard.
+    return f'<pre tabindex="0"><code>{E(text)}</code></pre>'
+
+
+def breadcrumbs(*trail: tuple[str, str]) -> str:
+    """Render the visible trail and the same trail as structured data."""
+    *parents, (current, _path) = trail
+    links = "".join(f'<a href="{E(path)}">{E(name)}</a> › ' for name, path in parents)
+    data = {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+            {
+                "@type": "ListItem",
+                "position": position,
+                "name": name,
+                "item": f"{SITE}{path}",
+            }
+            for position, (name, path) in enumerate(trail, 1)
+        ],
+    }
+    block = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c")
+    return (
+        f'<nav class="crumbs" aria-label="Breadcrumb">{links}{E(current)}</nav>\n'
+        f'<script type="application/ld+json">{block}</script>'
+    )
+
+
 def page(title: str, description: str, canonical: str, body: str) -> str:
     return f"""<!doctype html>
 <html lang="en">
@@ -136,11 +185,14 @@ def page(title: str, description: str, canonical: str, body: str) -> str:
 <title>{E(title)}</title>
 <meta name="description" content="{E(description)}">
 <link rel="canonical" href="{E(canonical)}">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/practice/style.css">
 </head>
 <body>
 <div class="wrap">
+<main>
 {body}
+</main>
 <footer>
   Practice questions written for the PCEP-30-02 syllabus. Not affiliated with the
   Python Institute, and not exam material — these are original questions for
@@ -163,7 +215,7 @@ def render_question(n: int, q: dict) -> str:
         f'<p class="qt">{E(q["text"])}</p>',
     ]
     if q["code"].strip():
-        parts.append(f"<pre><code>{E(q['code'])}</code></pre>")
+        parts.append(code_block(q["code"]))
     parts.append('<ol class="ch">')
     for c in q["choices"]:
         # Render only public option text, even if a caller supplies extra fields.
@@ -173,7 +225,82 @@ def render_question(n: int, q: dict) -> str:
     return "\n".join(parts)
 
 
-def extract_questions(runner=subprocess.run) -> list[dict]:
+def render_example(n: int, example: dict) -> str:
+    parts = [
+        '<article class="q">',
+        f'<div class="qh"><span>Worked question {n}</span></div>',
+        f'<p class="qt">{rich(example["question"])}</p>',
+    ]
+    if example["code"]:
+        parts.append(code_block(example["code"]))
+        answer = code_block(example["answer"])
+    else:
+        answer = f'<p class="qt">{rich(example["answer"])}</p>'
+    parts += [
+        "<details><summary>Show the answer</summary>",
+        answer,
+        f'<p>{rich(example["explanation"])}</p>',
+        "</details></article>",
+    ]
+    return "\n".join(parts)
+
+
+def topic_link(topic: dict) -> str:
+    return (
+        f'<a href="/practice/{topic["slug"]}/">'
+        f'{E(topic["objective"])} {E(topic["title"])}</a>'
+    )
+
+
+def topic_list(topics: list[dict]) -> str:
+    items = "".join(f"<li>{topic_link(topic)}</li>" for topic in topics)
+    return f'<ul class="topics">{items}</ul>'
+
+
+def render_topic(position: int, topics: list[dict], questions: list[dict]) -> str:
+    topic = topics[position]
+    objective = topic["objective"]
+    slug, label = next(
+        (slug, label) for key, slug, label, _ in MODULES if key == topic["module"]
+    )
+    total = sum(1 for q in questions if q["objective"] == objective)
+    quiz = f"/?objective={objective}"
+    body = [
+        breadcrumbs(
+            ("PCEP Quiz", "/"),
+            ("Practice questions", "/practice/"),
+            (label, f"/practice/{slug}/"),
+            (topic["title"], f"/practice/{topic['slug']}/"),
+        ),
+        f"<h1>{E(topic['title'])}</h1>",
+        f'<p class="lede">{rich(topic["intro"])} PCEP-30-02 objective {E(objective)}.</p>',
+        f'<p><a class="cta" href="{E(quiz)}">Practice this topic: {total} questions</a></p>',
+        "<h2>What to know</h2>",
+        '<ul class="points">',
+        *(f"<li>{rich(point)}</li>" for point in topic["points"]),
+        "</ul>",
+        "<h2>Worked questions</h2>",
+        "<p>Decide on your answer before opening each solution.</p>",
+        *(render_example(n, item) for n, item in enumerate(topic["examples"], 1)),
+        f'<p style="margin-top:28px"><a class="cta" href="{E(quiz)}">'
+        f"Now try the {total} quiz questions</a></p>",
+        '<nav class="pager" aria-label="Topics">',
+        f"<span>← {topic_link(topics[position - 1])}</span>" if position else "<span></span>",
+        f"<span>{topic_link(topics[position + 1])} →</span>"
+        if position + 1 < len(topics)
+        else "<span></span>",
+        "</nav>",
+    ]
+    return page(
+        f"{topic['title']} — PCEP {objective} practice",
+        f"{topic['intro'].replace('`', '')} {len(topic['examples'])} worked questions "
+        "with explanations.",
+        f"{SITE}/practice/{topic['slug']}/",
+        "\n".join(body),
+    )
+
+
+def extract_content(runner=subprocess.run) -> tuple[list[dict], list[dict]]:
     try:
         raw = runner(
             [
@@ -205,11 +332,15 @@ def extract_questions(runner=subprocess.run) -> list[dict]:
         raise SeoPublishError("marcatorul JSON lipseste din iesire")
 
     try:
-        questions = json.loads(raw.stdout.split("---JSON-START---", 1)[1].strip())
+        content = json.loads(raw.stdout.split("---JSON-START---", 1)[1].strip())
     except json.JSONDecodeError as error:
         raise SeoPublishError("extragerea a returnat JSON invalid") from error
+    if not isinstance(content, dict):
+        raise SeoPublishError("extragerea nu a returnat un obiect JSON")
+    questions, topics = content.get("questions"), content.get("topics")
     validate_questions(questions)
-    return questions
+    validate_topics(topics, questions)
+    return questions, topics
 
 
 def validate_questions(questions) -> None:
@@ -291,8 +422,59 @@ def validate_questions(questions) -> None:
         raise SeoPublishError("setul de intrebari nu acopera toate cele patru module")
 
 
-def render_release(output_root: pathlib.Path, questions: list[dict]) -> int:
+def validate_topics(topics, questions: list[dict]) -> None:
+    """Accept only complete notes that cover exactly the objectives in the bank."""
+    if not isinstance(topics, list) or not all(isinstance(t, dict) for t in topics):
+        raise SeoPublishError("subiectele nu sunt o lista de obiecte")
+
+    def text(value) -> bool:
+        return isinstance(value, str) and 0 < len(value) <= 10_000
+
+    slugs = {slug for _key, slug, *_ in MODULES}
+    modules = {q["objective"]: q["module"] for q in questions}
+    for topic in topics:
+        objective, slug = topic.get("objective"), topic.get("slug")
+        if modules.pop(objective, None) != topic.get("module"):
+            raise SeoPublishError(f"subiectul {objective} nu corespunde bancii de intrebari")
+        # The slug becomes a directory name, so nothing but plain words may pass.
+        if not isinstance(slug, str) or not TOPIC_SLUG.fullmatch(slug) or slug in slugs:
+            raise SeoPublishError(f"subiectul {objective} are o adresa invalida sau duplicata")
+        slugs.add(slug)
+        points, examples = topic.get("points"), topic.get("examples")
+        if (
+            not text(topic.get("title"))
+            or not text(topic.get("intro"))
+            or not isinstance(points, list)
+            or not points
+            or not all(text(point) for point in points)
+            or not isinstance(examples, list)
+            or not examples
+        ):
+            raise SeoPublishError(f"subiectul {objective} este incomplet")
+        for example in examples:
+            if (
+                not isinstance(example, dict)
+                or not isinstance(example.get("code"), str)
+                or not all(
+                    text(example.get(field)) for field in ("question", "answer", "explanation")
+                )
+            ):
+                raise SeoPublishError(f"subiectul {objective} are un exemplu invalid")
+        try:
+            date.fromisoformat(topic.get("updated"))
+        except (TypeError, ValueError) as error:
+            raise SeoPublishError(
+                f"subiectul {objective} are data actualizarii invalida"
+            ) from error
+    if modules:
+        raise SeoPublishError(f"obiective fara subiect: {', '.join(sorted(modules))}")
+
+
+def render_release(
+    output_root: pathlib.Path, questions: list[dict], topics: list[dict]
+) -> int:
     validate_questions(questions)
+    validate_topics(topics, questions)
 
     by_module: dict[str, list[dict]] = {}
     for q in questions:
@@ -309,18 +491,23 @@ def render_release(output_root: pathlib.Path, questions: list[dict]) -> int:
         if not qs:
             continue
         body = [
-            f'<nav class="crumbs"><a href="/">PCEP Quiz</a> › '
-            f'<a href="/practice/">Practice questions</a> › {E(label)}</nav>',
+            breadcrumbs(
+                ("PCEP Quiz", "/"),
+                ("Practice questions", "/practice/"),
+                (label, f"/practice/{slug}/"),
+            ),
             f"<h1>{E(label)} — PCEP practice questions</h1>",
             f'<p class="lede">{E(blurb)} {len(qs)} practice questions. '
             "Submit answers in the interactive quiz to receive explanations.</p>",
-            '<p><a class="cta" href="/">Take this module as a timed quiz</a>'
+            f'<p><a class="cta" href="/?module={key}">Practice this module</a>'
             '<a class="cta ghost" href="/practice/">All modules</a></p>',
+            "<h2>Study by topic</h2>",
+            topic_list([topic for topic in topics if topic["module"] == key]),
             "<h2>Questions</h2>",
         ]
         body += [render_question(i, q) for i, q in enumerate(qs, 1)]
         body.append(
-            '<p style="margin-top:28px"><a class="cta" href="/">Practice interactively '
+            f'<p style="margin-top:28px"><a class="cta" href="/?module={key}">Practice interactively '
             "— instant feedback and a built-in Python runner</a></p>"
         )
         out = output_root / "practice" / slug
@@ -337,25 +524,34 @@ def render_release(output_root: pathlib.Path, questions: list[dict]) -> int:
         )
         urls.append(f"{SITE}/practice/{slug}/")
 
+    for position, topic in enumerate(topics):
+        out = output_root / "practice" / topic["slug"]
+        out.mkdir()
+        (out / "index.html").write_text(
+            render_topic(position, topics, questions), encoding="utf-8"
+        )
+        urls.append(f"{SITE}/practice/{topic['slug']}/")
+
     total = sum(len(by_module.get(k, [])) for k, _, _, _ in MODULES)
     with_code = sum(1 for q in questions if q["code"].strip())
     diff: dict[str, int] = {}
     for q in questions:
         diff[q["difficulty"]] = diff.get(q["difficulty"], 0) + 1
 
-    # Never publish answer keys or explanations in static pages.
+    # Never publish the bank's answer keys or explanations in static pages.
     # Everything stated here is derived from the question set itself. Exam
     # trivia (question counts, time limits, pass marks) is deliberately left
     # out: it changes between syllabus revisions, and a page that states it
     # wrongly is worse than one that stays quiet about it.
     hub = [
-        '<nav class="crumbs"><a href="/">PCEP Quiz</a> › Practice questions</nav>',
+        breadcrumbs(("PCEP Quiz", "/"), ("Practice questions", "/practice/")),
         "<h1>PCEP practice questions</h1>",
         f'<p class="lede">{total} free practice questions for the PCEP-30-02 syllabus '
         "(Certified Entry-Level Python Programmer), grouped by module. Every question "
-        "keeps answers private until you submit in the interactive quiz.</p>",
+        "keeps answers private until you submit in the interactive quiz. Each topic "
+        "also has study notes and worked questions with full solutions.</p>",
         '<p><a class="cta" href="/">Start a timed practice quiz</a></p>',
-        "<h2>Browse by module</h2>",
+        "<h2>Browse by module and topic</h2>",
         '<ul class="mods">',
     ]
     for key, slug, label, blurb in MODULES:
@@ -364,7 +560,8 @@ def render_release(output_root: pathlib.Path, questions: list[dict]) -> int:
             continue
         hub.append(
             f'<li><a href="/practice/{slug}/">{E(label)}</a> — {n} questions'
-            f"<p>{E(blurb)}</p></li>"
+            f"<p>{E(blurb)}</p>"
+            f'{topic_list([topic for topic in topics if topic["module"] == key])}</li>'
         )
     hub.append("</ul>")
 
@@ -385,7 +582,8 @@ def render_release(output_root: pathlib.Path, questions: list[dict]) -> int:
         "versus true division, off-by-one slicing, mutable default arguments, "
         "shadowed built-ins.</p>",
         "<h2>How to use them</h2>",
-        "<p>Read a module page to preview the topics and consider each option. "
+        "<p>Start with a topic page and its worked questions, then read the module "
+        "page to preview the quiz questions. "
         "To submit your answers and review explanations, switch to the "
         '<a href="/">interactive quiz</a>: it draws questions at random, times '
         "you, tracks which ones you keep getting wrong, and includes a Python "
@@ -395,8 +593,8 @@ def render_release(output_root: pathlib.Path, questions: list[dict]) -> int:
     (output_root / "practice" / "index.html").write_text(
         page(
             "PCEP Practice Questions — all four modules",
-            f"{total} free PCEP practice questions with interactive feedback, "
-            "covering all four modules of the PCEP-30-02 syllabus.",
+            f"{total} free PCEP practice questions with interactive feedback, plus "
+            f"notes and worked questions for all {len(topics)} PCEP-30-02 objectives.",
             f"{SITE}/practice/",
             "\n".join(hub),
         ),
@@ -408,7 +606,7 @@ def render_release(output_root: pathlib.Path, questions: list[dict]) -> int:
     #
     # lastmod comes from the newest Question.updated_at behind each page, never
     # from the generation date. This script re-runs weekly whether or not any
-    # question changed; stamping "today" every time would teach crawlers the
+    # question changed (or, for topic pages, the study notes); stamping "today" every time would teach crawlers the
     # dates mean nothing, at which point they stop being read at all.
     def newest(qs: list[dict]) -> str:
         return max(q["updated"] for q in qs)
@@ -419,6 +617,8 @@ def render_release(output_root: pathlib.Path, questions: list[dict]) -> int:
         qs = by_module.get(key, [])
         if qs:
             lastmods[f"{SITE}/practice/{slug}/"] = newest(qs)
+    for topic in topics:
+        lastmods[f"{SITE}/practice/{topic['slug']}/"] = topic["updated"]
 
     entries = "\n".join(
         f"  <url><loc>{u}</loc><lastmod>{lastmods[u]}</lastmod></url>"
@@ -436,7 +636,7 @@ def render_release(output_root: pathlib.Path, questions: list[dict]) -> int:
     return total
 
 
-def validate_release(root: pathlib.Path) -> None:
+def validate_release(root: pathlib.Path, topics: list[dict]) -> None:
     expected = {
         pathlib.Path("robots.txt"),
         pathlib.Path("sitemap.xml"),
@@ -444,7 +644,10 @@ def validate_release(root: pathlib.Path) -> None:
         pathlib.Path("practice/style.css"),
         *(
             pathlib.Path("practice") / slug / "index.html"
-            for _key, slug, _label, _blurb in MODULES
+            for slug in (
+                *(slug for _key, slug, _label, _blurb in MODULES),
+                *(topic["slug"] for topic in topics),
+            )
         ),
     }
     actual = set()
@@ -583,15 +786,17 @@ def remove_tree_durably(path: pathlib.Path, parent: pathlib.Path) -> None:
     fsync_directory(parent)
 
 
-def publish_questions(questions: list[dict], target: pathlib.Path = OUT_ROOT) -> int:
+def publish_content(
+    questions: list[dict], topics: list[dict], target: pathlib.Path = OUT_ROOT
+) -> int:
     target, parent = publication_target(target)
     with publication_lock(parent):
         stage = pathlib.Path(tempfile.mkdtemp(prefix=f".{target.name}.release-", dir=parent))
         published = False
         try:
-            total = render_release(stage, questions)
+            total = render_release(stage, questions, topics)
             normalize_public_modes(stage)
-            validate_release(stage)
+            validate_release(stage, topics)
             fsync_tree(stage)
             if target.exists():
                 exchange_directories(stage, target)
@@ -632,14 +837,15 @@ def publish_questions(questions: list[dict], target: pathlib.Path = OUT_ROOT) ->
 
 def main() -> int:
     try:
-        questions = extract_questions()
-        total = publish_questions(questions)
+        questions, topics = extract_content()
+        total = publish_content(questions, topics)
     except (OSError, SeoPublishError) as error:
         print(f"[pcep-seo] publicare refuzata: {error}", file=sys.stderr)
         return 1
 
     print(
-        f"[pcep-seo] scris {total} intrebari in {len(MODULES) + 1} pagini + sitemap"
+        f"[pcep-seo] scris {total} intrebari si {len(topics)} subiecte in "
+        f"{len(MODULES) + len(topics) + 1} pagini + sitemap"
     )
     return 0
 

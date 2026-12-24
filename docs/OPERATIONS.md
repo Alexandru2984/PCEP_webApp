@@ -1213,9 +1213,21 @@ recreate only `backend`. Rotating the administrator password updates the
 
 `/usr/local/sbin/pcep-seo-pages` is deployed from `scripts/pcep-seo-pages.py`.
 `pcep-seo-pages.timer` regenerates the host pages weekly. It extracts questions
-through the public API serializer: static pages must never contain correct-answer
-flags, answer IDs or per-option explanations. Answers are obtained only after
-interactive submission. The generator validates that contract, builds a complete
+through the public API serializer: static pages must never contain the bank's
+correct-answer flags, answer IDs or per-option explanations. Answers are obtained
+only after interactive submission.
+
+Each syllabus objective also has a page with study notes and worked questions that
+do show their answers. They come from `backend/quiz/study_notes.py`, are written for
+publication and are not bank questions. The backend tests run every worked snippet,
+compare its real output with the published answer and reject near copies of a bank
+snippet. After editing the notes, change `STUDY_NOTES_UPDATED`, deploy the backend
+image and then start `pcep-seo-pages.service`: the generator reads the notes from
+the running container. A generator newer than that image refuses to publish and
+leaves the live pages in place. Study pages open the quiz through
+`/?objective=<number>` or `/?module=<module>`, which only preselects the setup form.
+
+The generator validates that contract, builds a complete
 release beside the live tree and uses an atomic directory exchange; extraction,
 validation or rendering failures leave the prior release untouched. Concurrent
 publishers are rejected by a private lock. Before exchange, every generated file
