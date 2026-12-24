@@ -1730,8 +1730,9 @@ can report the expected violations; the origin response does not contain that
 markup. Disable the corresponding Cloudflare features if they are unnecessary.
 Do not broaden `script-src` or add dynamic hashes to accommodate injected code.
 Structured PCEP Nginx logs at `/var/log/nginx/pcep_access.log` carry generated
-request IDs, the original pre-SPA-fallback path, status and timing, without client
-IPs, query strings, cookies or authorization headers. The isolated Nginx contract
+request IDs, the original pre-SPA-fallback path, status, timing and the kind of
+referring page (`search`, `study`, `site`, `other` or `none`), without client IPs,
+referrer addresses, query strings, cookies or authorization headers. The isolated Nginx contract
 proves that an unknown application path remains distinguishable from `/index.html`
 while a canary query value never reaches the log. Existing Nginx log rotation
 covers these files.
@@ -1747,6 +1748,32 @@ rejects either canary in the error log. Other unexpected Nginx failures outside 
 API can still include request context; all four PCEP access and error logs are
 therefore operationally sensitive `www-data:adm` mode-0640 files and must not be
 exported as public CI artifacts.
+
+## Usage report
+
+`make usage-report` prints weekly visits from search engines, quiz openings, started
+quizzes and submitted answers, with the pages that search engines led to. The figures
+come from the access log above, so they exist without analytics consent and contain
+no visitor data. Study-page views include crawlers; quiz activity needs JavaScript and
+is mostly people, including the operator. Use Google Search Console for impressions
+and positions.
+
+Access logs last 15 days. `pcep-usage-report.timer` therefore merges daily totals into
+`/var/lib/pcep-usage-report/daily.json` every night; re-running it never counts a day
+twice. The service runs as `micu` with the `adm` group for read access to the logs.
+Install it together with the Nginx vhost that logs `source`:
+
+```bash
+make check-systemd
+sudo install -o root -g root -m 0644 ops/systemd/pcep-usage-report.service /etc/systemd/system/
+sudo install -o root -g root -m 0644 ops/systemd/pcep-usage-report.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now pcep-usage-report.timer
+sudo systemctl start pcep-usage-report.service
+make usage-report
+```
+
+Roll back by disabling the timer and removing both units and their state directory.
 
 ## Study interface and recovery
 

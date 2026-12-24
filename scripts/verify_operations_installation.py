@@ -25,6 +25,8 @@ REQUIRED_UNITS = frozenset({
     'pcep-operations-health.timer',
     'pcep-seo-pages.service',
     'pcep-seo-pages.timer',
+    'pcep-usage-report.service',
+    'pcep-usage-report.timer',
 })
 OPTIONAL_OFFSITE_UNITS = frozenset({
     'pcep-db-offsite.service',

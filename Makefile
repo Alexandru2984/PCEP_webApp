@@ -20,6 +20,7 @@ OFFSITE_RCLONE_CONFIG ?=
 OFFSITE_BACKEND_PROFILE ?= cloudflare-r2-eu
 OFFSITE_BACKUP_MAX_AGE_HOURS ?= 48
 RELEASE_KEEP ?= 5
+USAGE_HISTORY ?= /var/lib/pcep-usage-report/daily.json
 ASSET_RETENTION_DAYS ?= 7
 RELEASE ?= $(shell git describe --always --dirty --abbrev=12 --match '__pcep_no_matching_tag__' 2>/dev/null || printf development)
 BACKEND_DEPLOY_FLAGS ?=
@@ -35,7 +36,7 @@ CAPACITY_DURATION ?= 20
 CAPACITY_RATE ?= 15
 CAPACITY_CONCURRENCY ?= 6
 
-.PHONY: help install install-backend install-frontend lock-backend test test-backend test-frontend audit audit-backend audit-frontend audit-secrets audit-misconfig audit-image audit-db-image check-workflows check-systemd verify-nginx-installation verify-operations-installation verify-container-runtime host-maintenance-preflight host-maintenance-postflight build build-frontend compose-build-frontend fetch-pyodide django-check production-smoke capacity-smoke compose-up compose-build deploy-backend predeploy-backup-retention backup-database verify-database-restore separate-database-roles offsite-backup-preflight offsite-backup seed-reset deploy-frontend release-retention backend-image-retention status
+.PHONY: help install install-backend install-frontend lock-backend test test-backend test-frontend audit audit-backend audit-frontend audit-secrets audit-misconfig audit-image audit-db-image check-workflows check-systemd verify-nginx-installation verify-operations-installation verify-container-runtime host-maintenance-preflight host-maintenance-postflight build build-frontend compose-build-frontend fetch-pyodide django-check production-smoke capacity-smoke compose-up compose-build deploy-backend predeploy-backup-retention backup-database verify-database-restore separate-database-roles offsite-backup-preflight offsite-backup seed-reset deploy-frontend release-retention backend-image-retention usage-report status
 
 help:
 	@printf '%s\n' \
@@ -73,6 +74,7 @@ help:
 		'  deploy-frontend  Backup and publish frontend/dist to FRONTEND_ROOT' \
 		'  release-retention Preview old release snapshots; never deletes' \
 		'  backend-image-retention Preview obsolete PCEP rollback image tags' \
+		'  usage-report     Show weekly visits and quiz activity' \
 		'  status           Show git and docker compose status'
 
 install: install-backend install-frontend
@@ -212,6 +214,9 @@ release-retention:
 
 backend-image-retention:
 	"$(PYTHON_BIN)" scripts/backend_image_retention.py --keep "$(RELEASE_KEEP)"
+
+usage-report:
+	"$(PYTHON_BIN)" scripts/usage_report.py show --history "$(USAGE_HISTORY)"
 
 status:
 	git status --short --branch

@@ -113,6 +113,8 @@ install -m 0644 /dev/null \
     "$stage/home/micu/PCEP_webApp/scripts/database_security_check.py"
 install -m 0644 /dev/null \
     "$stage/home/micu/PCEP_webApp/scripts/operations_health.py"
+install -m 0644 /dev/null \
+    "$stage/home/micu/PCEP_webApp/scripts/usage_report.py"
 install -m 0755 /dev/null "$stage/usr/local/sbin/pcep-seo-pages"
 install -m 0755 /dev/null "$stage/usr/bin/install"
 install -m 0755 /dev/null "$stage/usr/bin/python3"
