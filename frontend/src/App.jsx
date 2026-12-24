@@ -69,6 +69,10 @@ export default function App() {
         )}
         <p>
           Practice for the PCEP™ certification · built with Django &amp; React ·{' '}
+          <a className="underline" href="/practice/">
+            Study notes by topic
+          </a>{' '}
+          ·{' '}
           <a className="underline" href="/privacy/">
             Privacy &amp; data
           </a>

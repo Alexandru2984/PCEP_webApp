@@ -126,7 +126,7 @@ Internet → Cloudflare → cloudflared → HTTPS loopback Nginx
                                       ├── /admin*         → 404 (also absent in production Django)
                                       ├── /api/           → 127.0.0.1:8001
                                       │                     → Docker: Gunicorn → PostgreSQL
-                                      ├── /practice/      → generated public study pages
+                                      ├── /practice/      → generated study pages, one per module and objective
                                       └── /               → /var/www/pcep/frontend
 
 pcep-runner.micutu.com → static bridge + Pyodide only (no API/auth/SPA fallback)

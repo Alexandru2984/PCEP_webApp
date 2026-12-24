@@ -67,6 +67,22 @@ test('setup screen loads and shows the question-bank snapshot', async ({ page })
   ).toBe(true)
 })
 
+test('a study-page link opens the setup with its topic selected', async ({ page }) => {
+  await mockApi(page)
+  await page.goto('/?objective=3.1')
+  await expect(page.getByLabel('Module')).toHaveValue('module3')
+  await expect(page.getByLabel('Syllabus objective')).toHaveValue('3.1')
+  await expect(page.getByText('40 questions match the selected scope.')).toBeVisible()
+
+  const requestPromise = page.waitForRequest((request) =>
+    new URL(request.url()).pathname.endsWith('/api/quiz-set/')
+  )
+  await page.getByRole('button', { name: 'Start practice' }).click()
+  const { searchParams } = new URL((await requestPromise).url())
+  expect(searchParams.get('module')).toBe('module3')
+  expect(searchParams.get('objective')).toBe('3.1')
+})
+
 test('question-bank snapshot recovers from a temporary API failure', async ({ page }) => {
   await mockApi(page, { statsFailures: 1 })
   await page.goto('/')

@@ -14,6 +14,7 @@ import { formatElapsed } from '../format'
 import { getStreakStats } from '../streak'
 import { bucharestDateKey } from '../daily'
 import { normalizeQuestionStats } from '../questionStats'
+import { setupFromSearch } from '../deepLink'
 import QuestionCard from './QuestionCard'
 import FeedbackBox from './FeedbackBox'
 import QuizSetup from './QuizSetup'
@@ -249,7 +250,7 @@ export default function QuizContainer() {
             onDailyChallenge={startDailyChallenge}
             dailyCompletion={dailyCompletion}
             onSearchDrill={startSearchDrill}
-            initial={lastConfig}
+            initial={lastConfig ?? setupFromSearch()}
             stats={questionStats}
             statsLoading={statsLoading}
             statsError={statsError}
