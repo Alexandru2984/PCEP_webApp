@@ -7,7 +7,9 @@ set -euo pipefail
 DEFAULT_TRIVY_IMAGE='ghcr.io/aquasecurity/trivy:0.76.0@sha256:2416d1f74045b57274df1a340eee6b510cacd73c66a6ccb8da092b117eb7d222'
 image_reference="${1:-}"
 trivy_image="${TRIVY_IMAGE:-$DEFAULT_TRIVY_IMAGE}"
-cache="${TRIVY_CACHE:-/tmp/pcep-trivy-cache}"
+# Keep the cache on disk. Where /tmp is tmpfs, the database counts as container
+# memory and the scanner is killed at its limit.
+cache="${TRIVY_CACHE:-$HOME/.cache/pcep-trivy}"
 scan_uid="$(id -u)"
 scan_gid="$(id -g)"
 
