@@ -98,6 +98,11 @@ printf '%s\n' 'must never be published' \
 printf '%s\n' 'must never be published' > "$stage/static/admin/css/base.css"
 printf '%s\n' 'must never be published' > "$stage/media/probe.txt"
 printf 'location ~ /\\. { deny all; }\n' > "$stage/snippets/block-dotfiles.conf"
+cat > "$stage/snippets/block-probe-extensions.conf" <<'EOF'
+location ~* ^(?!/api/)(?:.*\.(?:php|phtml|phar|asp|aspx|jsp|cgi|sql|sqlite|sqlite3|bak|old|orig|swp)|.*\.sql\.(?:gz|bz2|zip|tar|tgz|rar))$ {
+    return 404;
+}
+EOF
 # Shared variables/includes are provided by the actual production host.
 sed -e '/include \/etc\/letsencrypt\/options-ssl-nginx.conf;/d' -e '/ssl_dhparam \/etc\/letsencrypt\/ssl-dhparams.pem;/d' "$root/nginx/pcep.micutu.com.conf" > "$stage/pcep.conf"
 sed -e '/include \/etc\/letsencrypt\/options-ssl-nginx.conf;/d' -e '/ssl_dhparam \/etc\/letsencrypt\/ssl-dhparams.pem;/d' "$root/nginx/pcep-runner.micutu.com.conf" > "$stage/pcep-runner.conf"
