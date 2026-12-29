@@ -320,13 +320,24 @@ status=$(curl --http1.1 --insecure --silent --show-error \
     "$base_url/.well-known/security.txt")
 [[ "$status" == 403 ]]
 
-# SPA fallback must retain the original path for detection without logging the
+# The app renders the privacy page itself, with and without the final slash.
+for path in /privacy /privacy/; do
+    status=$(curl --http1.1 --insecure --silent --show-error \
+        --resolve "pcep.micutu.com:$port:127.0.0.1" \
+        --dump-header "$stage/privacy.headers" --output "$stage/privacy.body" \
+        --write-out '%{http_code}' "$base_url$path")
+    [[ "$status" == 200 ]]
+    cmp "$stage/shell.body" "$stage/privacy.body"
+    grep -Fqi "script-src 'self'; connect-src 'self'" "$stage/privacy.headers"
+done
+
+# An unknown page is a 404. The log must keep its path for detection without the
 # query string (which can contain search terms or other user-supplied data).
 status=$(curl --http1.1 --insecure --silent --show-error \
     --resolve "pcep.micutu.com:$port:127.0.0.1" \
     --output /dev/null --write-out '%{http_code}' \
     "$base_url/audit/original-path?audit-query-canary=must-not-be-logged")
-[[ "$status" == 200 ]]
+[[ "$status" == 404 ]]
 # The log keeps the kind of referring page, never the page itself.
 while read -r expected referrer; do
     curl --http1.1 --insecure --silent --show-error \
